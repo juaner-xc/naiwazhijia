@@ -2,6 +2,7 @@ extends Control
 ## A simple text-only page, shared by the independent credits scenes.
 signal completed
 @export var heading := ""
+@export var subheading := ""
 @export_multiline var body := ""
 @export var footer := ""
 @export var action_text := "继续"
@@ -22,6 +23,7 @@ func _ready() -> void:
 	center.add_child(column)
 	resized.connect(func(): column.custom_minimum_size.x = minf(720.0, maxf(100.0, size.x - 64.0)))
 	_add_label(column, heading, 36, Color("e8c889"))
+	_add_label(column, subheading, 18, Color("b99867"))
 	_add_label(column, body, 24, Color("f2e8d6"))
 	_add_label(column, footer, 24, Color("e8c889"))
 	action = Button.new()

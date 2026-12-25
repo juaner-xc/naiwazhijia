@@ -29,8 +29,8 @@ func play(id: String, callback: Callable, restart: Callable = Callable(), resele
 	restart_callback = restart
 	reselect_callback = reselect
 	ending_id = id
-	# 终宴只有两个结局：接受交易「贪婪的奴隶」（opening）与拒绝交易「正直善良」（upright）。
-	title_text = {"opening":"开席","upright":"正直善良"}.get(id,"正直善良")
+	# 终宴只有两个结局：接受交易「黄金囚笼」（opening）与拒绝交易「最后的归途」（upright）。
+	title_text = {"opening":"黄金囚笼","upright":"最后的归途"}.get(id,"最后的归途")
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	root = Control.new()
@@ -58,8 +58,9 @@ func _show_credits() -> void:
 	# Keep the original branch-specific ending statement before the new farewell.
 	var page = preload("res://scenes/frog_farewell/CreditsPage.gd").new()
 	page.name = "EndingSummary"
-	page.heading = "结局 · " + title_text
-	page.body = {"opening":"生活供能未能恢复。奶蛙留在终宴，成为新的囚徒。","upright":"奶蛙留下魔力，帮助异界继续生活。末席终于解脱。"}.get(ending_id,"")
+	page.heading = ("ENDING A" if ending_id == "opening" else "ENDING B") + "\n" + title_text
+	page.subheading = "THE GILDED CAGE" if ending_id == "opening" else "THE FINAL JOURNEY HOME"
+	page.body = {"opening":"你成为了贪婪的奴隶\n你得到了自己追逐的承诺，却失去了真正重要的东西。","upright":"奶蛙留下魔力，帮助异界继续生活。末席终于解脱。"}.get(ending_id,"")
 	# The opening ending goes straight from the ending card to the greed retry choice;
 	# the farewell letter and rolling credits belong to the endings that leave the banquet.
 	var next: Callable = _show_greed_choice if ending_id == "opening" and reselect_callback.is_valid() else _show_farewell_letter
@@ -156,7 +157,7 @@ func _return() -> void:
 	if finish_callback.is_valid(): finish_callback.call()
 
 ## Only the existing opening ending receives this retry interaction; the ending
-## card ("结局 · 开席") jumps straight here instead of showing the letter and credits.
+## card ("结局 · 黄金囚笼") jumps straight here instead of showing the letter and credits.
 func _show_greed_choice() -> void:
 	if is_instance_valid(greed_screen):
 		return
@@ -213,9 +214,9 @@ void fragment() {
 	column.add_theme_constant_override("separation", 16)
 	center.add_child(column)
 	_label(column, "你成为了贪婪的奴隶", 46, Color("eac582"))
-	_label(column, "THE SLAVE OF GREED", 18, Color("b99867"))
+	_label(column, "THE GILDED CAGE", 18, Color("b99867"))
 	column.add_child(Book.rule())
-	_label(column, "黄金食谱给予了你渴望的一切，\n却也夺走了你原本拥有的东西。", 24, Color("e8dfdc"))
+	_label(column, "你得到了自己追逐的承诺，\n却失去了真正重要的东西。", 24, Color("e8dfdc"))
 	var spacer := Control.new()
 	spacer.custom_minimum_size.y = 12
 	column.add_child(spacer)

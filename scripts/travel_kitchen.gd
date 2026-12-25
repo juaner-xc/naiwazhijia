@@ -898,6 +898,24 @@ func _cook_block_reason() -> String:
 	if hero.pan_heat.value > PanHeat.OVERHEAT_LIMIT: return "锅过热，先闪避降温再备餐"
 	return ""
 
+# Chapter 3's ceremonial dish is not a battle recipe or a scored session.
+var final_meal_callback: Callable
+
+func start_final_meal(first_id: String, second_id: String, dish: String, done: Callable) -> void:
+	if not job.is_empty(): return
+	final_meal_callback = done
+	job = [dish, dish, first_id, second_id]
+	has_stirred = false
+	cook_progress = 0.0
+	stir_lock = 0.0
+	toss = 0.0
+	prior_staff = hero.staff_mode
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	hero.staff_mode = false
+	hero.cooking = true
+	_build_cooking_visuals()
+	_show_cooking_status()
+
 func start(data: Array) -> void:
 	var blocker := _cook_block_reason()
 	if blocker != "":
@@ -978,6 +996,9 @@ func _build_cooking_visuals() -> void:
 	steam.emitting = false
 
 func _show_cooking_status() -> void:
+	if final_meal_callback.is_valid():
+		hero.pan_heat.hide_cooking_progress()
+		return
 	var dish := String(job[1])
 	var heat: float = hero.pan_heat.value
 	var ready := Session.ready_to_serve(dish, heat, cook_progress)
@@ -999,16 +1020,27 @@ func _show_cooking_status() -> void:
 	hero.pan_heat.show_cooking_progress(cook_progress, Session.READY_FROM, Session.READY_TO, status, ready)
 
 func _stir() -> void:
-	if stir_lock > 0 or hero.pan_heat.wash_left > 0: return
+	if stir_lock > 0 or (hero.pan_heat.wash_left > 0 and not final_meal_callback.is_valid()): return
 	stir_lock = Balance.SWING_INTERVAL
 	has_stirred = true
 	toss = 0.36
 	hero._play_pan_swing()
+	if final_meal_callback.is_valid(): return
 	hero.pan_heat.stir(0)
 	cook_progress = Session.advance_progress(String(job[1]), hero.pan_heat.value, cook_progress, 0.0, true)
 	_show_cooking_status()
 
 func _serve() -> void:
+	if final_meal_callback.is_valid():
+		if not has_stirred:
+			notice("先翻炒一次，再完成最后的料理")
+			return
+		var done := final_meal_callback
+		var dish := String(job[1])
+		var first_id := String(job[2])
+		finish()
+		done.call(dish, first_id)
+		return
 	if not has_stirred:
 		notice("先翻炒食材，再观察熟度条")
 		return
@@ -1088,12 +1120,12 @@ func _physics_process(delta: float) -> void:
 	# An overlay pauses preparation; movement and dodge must never discard the pot.
 	if get_tree().paused:
 		return
-	if hero.pan_heat.wash_left > 0:
+	if hero.pan_heat.wash_left > 0 and not final_meal_callback.is_valid():
 		var result := Session.settle(job, true)
 		notice(result.message)
 		finish()
 		return
-	if has_stirred:
+	if has_stirred and not final_meal_callback.is_valid():
 		cook_progress = Session.advance_progress(String(job[1]), hero.pan_heat.value, cook_progress, delta)
 	stir_lock = maxf(0.0, stir_lock-delta)
 	toss = maxf(0.0, toss-delta)
@@ -1108,6 +1140,7 @@ func _physics_process(delta: float) -> void:
 	_show_cooking_status()
 
 func finish() -> void:
+	final_meal_callback = Callable()
 	hero.cooking = false
 	hero.staff_mode = prior_staff
 	hero.input_latch = true

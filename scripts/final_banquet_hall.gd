@@ -603,7 +603,7 @@ func _ready() -> void:
 	_add_point("door", "归途之门", Vector3(0, 0, -38) + CouncilArena.CORE_SHIFT)
 	_add_point("cart", "旧传菜车", Vector3(-6.0, 0, 13))
 	_add_point("rail", "传菜轨分岔杆", Vector3(-6, 0, -4))
-	_add_point("last_seat", "坐下，与末席同席", GUEST_SEAT + Vector3(0.5, 0, 0))
+	_add_point("last_seat", "完成最后一道料理", GUEST_SEAT + Vector3(0.5, 0, 0))
 	_add_point("guest_seat", "坐下", GUEST_SEAT + Vector3(0.5, 0, 0))
 	_add_point("challenge_plate", "给末席上菜", CouncilArena.SERVING)
 	_add_point("truth_lamp", "在保温灯下照白纸", Vector3(-4.5, 0, -13.0))
@@ -784,7 +784,7 @@ func _set_phase(next: Phase) -> void:
 					available = ["anchor_north"]
 		Phase.SHUTDOWN, Phase.REBUILD: available = ["core"]
 		Phase.AFTERMATH:
-			available = ["door", ["memory_box", "rail", "truth_lamp"][mini(evidence_step, 2)]]
+			available = [["memory_box", "rail", "truth_lamp"][mini(evidence_step, 2)]]
 		Phase.REVEAL: available = ["final_boss"]
 		Phase.FINALE: available = ["last_seat"]
 		Phase.FAREWELL: available = []
@@ -864,6 +864,10 @@ func _process(delta: float) -> void:
 		return
 	if phase == Phase.DEFENSE:
 		_tick_defense(delta)
+	if phase == Phase.FINALE and travel_menu.final_meal_callback.is_valid():
+		hint.text = "左键 翻炒    右键 完成料理    Esc 取消重选"
+		hint.show()
+		return
 	if seated:
 		nearest = null
 		var seated_action := "继续终宴" if phase == Phase.FINALE and occupied_chair == 0 else "查看餐盘"
@@ -918,7 +922,7 @@ func _input(event: InputEvent) -> void:
 			_finish_cinematic()
 			get_viewport().set_input_as_handled()
 		return
-	if travel_menu.page != "" or not event is InputEventKey or not event.pressed or event.echo:
+	if player.cooking or travel_menu.page != "" or not event is InputEventKey or not event.pressed or event.echo:
 		return
 	var key: Key = event.physical_keycode if event.physical_keycode else event.keycode
 	if key == KEY_ESCAPE and panel.visible and speech_anchor == course_settings[course_index].get_node("MenuTag"):
@@ -979,8 +983,7 @@ func interact(id: String) -> void:
 		else: new_story.inspect(id)
 		return
 	if phase == Phase.AFTERMATH:
-		if id == "door": _return_home()
-		else: _inspect_final_evidence(id)
+		_inspect_final_evidence(id)
 		return
 	match id:
 		"final_boss":
@@ -993,7 +996,7 @@ func interact(id: String) -> void:
 				Phase.REBUILD: _rebuild_core()
 		"challenge_plate": _serve_in_battle()
 		"anchor_west", "anchor_east", "anchor_north": _use_defense_valve(id)
-		"last_seat": _sit_down(_serve_or_taste)
+		"last_seat": _serve_or_taste()
 		"door": _return_home()
 
 func _dialogue(lines: Array, done: Callable, index := 0, fixed_view := false) -> void:
@@ -1002,7 +1005,7 @@ func _dialogue(lines: Array, done: Callable, index := 0, fixed_view := false) ->
 	match title_:
 		"奶蛙", "尝一口", "一页白纸":
 			speaker = player
-		"肯德齐 · 通话管":
+		"肯德齐 · 通话管", "陶陶", "旁白":
 			speaker = points.core
 		"末席":
 			if phase == Phase.FINALE and bowl.visible:
@@ -1251,11 +1254,23 @@ func _offer() -> void:
 	_refresh_core_lines()
 	_set_reality_rift(Vector3(0,4.7,-62),0.8)
 	_dialogue([
-		["末席","这个世界已经维持不了多久了。"],
-		["奶蛙","是你让主核心变成这样的？"],
-		["末席","只要有足够的魔力，我就能再次打开通往现实的裂隙。"],
-		["末席","把主核心的能源交给我。我就把黄金食谱最后一页交给你。"]
-	], _offer_choices)
+		["末席","你终于走到了这里。\n这一路上，你应该已经看见了不少东西。"],
+		["奶蛙","所以，所有黄金残页都是从这里拓印出去的？"],
+		["末席","没错。"],
+		["奶蛙","那么，完整的黄金食谱真的存在？"],
+		["末席","当然。\n你已经走到了这里，难道还要怀疑吗？"],
+		["奶蛙","那最后一页在哪里？"],
+		["末席","在我手里。\n不过，想得到它，你还需要答应我一件事。"]
+	], func():
+		close_panel()
+		var focus: Vector3 = points.core.global_position + Vector3.UP * 3.0
+		_cinematic([[focus + Vector3(8,3,10), focus, 2.2]], "", func():
+			_dialogue([
+				["末席","这个世界已经维持不了多久了。\n主核心正在崩溃。"],
+				["末席","把主核心的能源交给我。\n我就把黄金食谱最后一页交给你。"],
+				["奶蛙","可是外面还有那么多人……"],
+				["末席","他们已经得到了足够多的东西。\n现在，该轮到我了。"]
+			], _offer_choices)))
 
 func _show_journey_notes() -> void:
 	var entries := PackedStringArray()
@@ -1287,7 +1302,7 @@ func _show_memory(title_: String, body_: String) -> void:
 
 
 func _offer_choices() -> void:
-	show_panel("最后的交易", "生活供能线路：维持异界居民生活。\n魔力循环线路：为末席供能，抽取追寻者的魔力。\n\n主核心已经超负荷。")
+	show_panel("最后的交易", "生活供能线路：维持异界居民生活。\n魔力循环线路：为末席供能。\n\n主核心已经超负荷。")
 	button("接受交易 · 我要", _choose_shutdown)
 	button("拒绝交易 · 我不要", _refuse_transaction, true)
 
@@ -1302,7 +1317,7 @@ func _choose_shutdown() -> void:
 	final_from_shutdown = true
 	life_supply_on = true
 	core_stable = false
-	_dialogue([["奶蛙","……我要。"],["末席","很好。"]], func():
+	_dialogue([["奶蛙","……\n我要。"],["末席","很好。"],["末席","你终于做出了选择。"]], func():
 		close_panel()
 		_set_phase(Phase.SHUTDOWN)
 		points.core.set_meta("title","关闭生活供能线路"))
@@ -1310,17 +1325,38 @@ func _choose_shutdown() -> void:
 func _offer_shutdown() -> void:
 	if phase != Phase.SHUTDOWN: return
 	life_supply_on = false
+	core_stable = false
 	_refresh_core_lines()
 	shutdown_turns = 3
 	lamp_blackout = true
 	_dim_lights(3,true)
-	story_page.position = points.core.position + Vector3(0,1.35,0.4)
-	story_page.material_override = StandardMaterial3D.new()
-	story_page.material_override.albedo_color = Color("fff9e8")
-	story_page.show()
-	_dialogue([["奶蛙","这是……空白的？"],["末席","你看看。你为了这么一张东西，都做了些什么？"],["末席","果然。连他的后人，也不过如此。"],["末席","残页的配方是真的。所谓万能食谱从来不存在。追寻者的魔力都被汇入主核心，维持我的存在，扩张裂隙。"]], _begin_greed_ending)
+	_extinguish_seat_lamps()
+	_dialogue([
+		["陶陶","奶蛙？你那边怎么了？\n主炉的供能正在下降！"],
+		["旁白","通话管里的声音逐渐中断。远处的灯火一盏接一盏地熄灭。\n曾经热闹的大厅，终于安静了下来。"]
+	], func():
+		close_panel()
+		story_page.position = points.core.position + Vector3(0,1.35,0.4)
+		story_page.material_override = StandardMaterial3D.new()
+		story_page.material_override.albedo_color = Color("fff9e8")
+		story_page.show()
+		var focus := story_page.global_position
+		_cinematic([[focus + Vector3(0.65,1.6,0.85),focus,2.5]], "", _blank_page_dialogue), 0, true)
 
-## 接受交易后不再进入限时抢修：白纸对话结束直接进入“贪婪的奴隶”结局。
+func _blank_page_dialogue() -> void:
+	_dialogue([
+		["奶蛙","这是……\n空白的？"],
+		["末席","你看看。\n你为了这么一张东西，都做了些什么？"],
+		["奶蛙","你骗了我？"],
+		["末席","残页上的料理是真的。\n但所谓能够实现一切愿望的黄金食谱……\n从来就不存在。"],
+		["奶蛙","那你为什么要这么做？"],
+		["末席","我只是想知道。\n一百年过去了……\n人类究竟有没有改变。"],
+		["奶蛙","所以，那些追寻食谱的人……"],
+		["末席","他们的魔力，都被汇入了主核心。\n用来维持我的存在，也用来扩张通往现实的裂隙。"],
+		["末席","我等了那么久。\n可你们还是一样。"]
+	], _begin_greed_ending)
+
+## 接受交易后不再进入限时抢修：白纸对话结束进入「黄金囚笼」。
 func _begin_greed_ending() -> void:
 	repair_steps = 0
 	repair_left = 0.0
@@ -1454,37 +1490,7 @@ func _on_boss_hit(amount: float) -> void:
 
 
 func _battle_temptation() -> void:
-	_stop_later_acts()
-	boss.hold_defense()
-	_update_status()
-	if pressure_stage == 1:
-		_start_later_act(1)
-		boss.hold_defense()
-		_cinematic([
-			[Vector3(13,6,-40), Vector3(0,3,-53), 3.5],
-			[Vector3(5,3.5,-56), Vector3(0,2.2,-61), 3.5]
-		], "被遗弃的盛宴", func():
-			_dialogue([
-				["末席", "一百年前，他让所有人都能学习魔法。"],
-				["末席", "他以为，再也不会有东西因为不合格而被丢弃。"],
-				["末席", "可它们还是源源不断地来到这里！"]
-			], func():
-				_prepare_supports()
-				close_panel()))
-	else:
-		_start_later_act(2)
-		boss.hold_defense()
-		_cinematic([
-			[Vector3(9,5,-49), Vector3(0,4,-62), 3.5],
-			[Vector3(3,2.8,-46), Vector3(0,2,-54), 3.5]
-		], "百年长夜", func():
-			_dialogue([
-				["末席", "他把一切都给了你们。"],
-				["末席", "可你们连他的愿望都没有记住。"]
-			], func():
-				boss.resume_valve_defense()
-				close_panel()))
-
+	_start_later_act(pressure_stage)
 
 func _start_later_act(stage: int) -> void:
 	_stop_later_acts()
@@ -1505,7 +1511,26 @@ func _start_later_act(stage: int) -> void:
 	_set_reality_rift(Vector3(0,4.7,-62), 1.35 if stage == 2 else 1.0)
 	_set_phase(Phase.DEFENSE)
 	close_panel()
-
+	boss.hold_defense()
+	var lines: Array
+	if stage == 1:
+		lines = [
+			["末席","一百年前，他让所有人都能学习魔法。"],
+			["末席","他以为，再也不会有东西因为不合格而被丢弃。"],
+			["末席","可它们还是源源不断地来到这里！"],
+			["奶蛙","所以你一直在收集这些被遗弃的东西？"],
+			["末席","我只是在等待。"]
+		]
+	else:
+		lines = [
+			["末席","他把一切都给了你们。"],
+			["末席","可你们连他的愿望都没有记住。"],
+			["奶蛙","那你为什么不愿意相信别人？"],
+			["末席","因为我已经等了一百年！"]
+		]
+	_dialogue(lines, func():
+		close_panel()
+		boss.resume_valve_defense())
 
 func _stop_later_acts() -> void:
 	if is_instance_valid(later_acts):
@@ -1681,6 +1706,9 @@ func _can_show_magic_choice() -> bool:
 
 
 func _finish_defense_story() -> void:
+	life_supply_on = true
+	core_stable = true
+	extraction_on = false
 	AchievementBook.unlock("hall_defense")
 	Ch02State.flags.erase(RESELECT_CHECKPOINT)
 	Ch02State.set_flag("ch03.accepted_transaction",final_from_shutdown)
@@ -1696,10 +1724,13 @@ func _finish_defense_story() -> void:
 	story_page.hide()
 	plate_clink.global_position = boss.global_position
 	plate_clink.play()
-	# Both choices lead to the same battle and post-battle conversation.
+	# Only refusal reaches the boss and the truth.
 	_restore_aftermath()
-	if final_from_shutdown:
-		show_notice("供热恢复 · 调查 W-C073 手稿匣")
+	_dialogue([
+		["末席","为什么……\n你还要坚持？"],
+		["奶蛙","因为我知道，愿望对每个人来说都很重要。"],
+		["奶蛙","我想回家。\n但这里的人，也有他们想守护的东西。"]
+	], func(): close_panel(); show_notice("调查 W-C073 手稿匣"))
 
 
 ## 旧限时抢修流程：接受交易分支已改为直接进入结局（见 _begin_greed_ending），此处仅保留给既有阶段测试。
@@ -1760,25 +1791,25 @@ func _restore_aftermath() -> void:
 	player.global_position = Vector3(4.5,0.15,-10.2)
 	player.reset_physics_interpolation()
 	camera.initialized = false
-	show_notice("调查 W-C073 手稿匣，或直接从归途之门离开。")
+	show_notice("调查 W-C073 手稿匣，查明末席的过去。")
 
 func _inspect_final_evidence(id: String) -> void:
 	if evidence_step == 0 and id == "memory_box":
-		show_panel("W-C073 · 销毁令", "初代亲笔撤销末席的销毁命令。")
+		show_panel("证据一 · 箱号对应", "初代手稿中的箱号 W-C073，与末席所在的货箱完全对应。这个箱子并不是被随意丢弃的废品。")
 		button("F  继续", func():
-			_dialogue([["奶蛙","他没有同意销毁你。"]], func():
+			_dialogue([["奶蛙","箱号完全一致……这就是末席的货箱。"]], func():
 				evidence_step = 1; close_panel(); _set_phase(Phase.AFTERMATH)), true)
 	elif evidence_step == 1 and id == "rail":
-		show_panel("返程记录", "旧运输线路仍能修复。")
+		show_panel("证据二 · 销毁令改道", "报废记录背面有初代亲笔改道的痕迹。W-C073 被从报废名单中留下，另行安排返程。")
 		button("F  修复运输线路", func():
 			rail_pointer.rotation.y = 0.0
 			create_tween().tween_property(archive_cart, "position", points.rail.position, 1.0)
-			show_panel("初代的地图", "雪原与火山工坊都留下了初代寻找末席的记录。")
+			show_panel("返程记录", "旧运输线路恢复，雪原与火山工坊留下的记录互相吻合。")
 			button("F  继续", func():
 				_dialogue([["奶蛙","他一直在找你。"]], func():
 					evidence_step = 2; close_panel(); _set_phase(Phase.AFTERMATH)), true), true)
 	elif evidence_step == 2 and id == "truth_lamp":
-		show_panel("最后手稿", "拖动滑条（或按 A / D）把锅气温度调到 45–60，再按 F 显现文字。\n锅气温度：20 / 85")
+		show_panel("证据三 · 白纸显影", "拖动滑条（或按 A / D）把锅气温度调到 45–60，再按 F 显现文字。\n锅气温度：20 / 85")
 		var heat := HSlider.new()
 		heat.min_value = 0
 		heat.max_value = 85
@@ -1797,7 +1828,7 @@ func _inspect_final_evidence(id: String) -> void:
 				return
 			proof_matched = true
 			evidence_step = 3
-			show_panel("最后手稿", "今日又走错了路。\n山下的人留我吃饭。他们说天气转凉，不如就在这里住下。\n我答应他们，明日再出发。\n只是这一趟，实在已经耽搁得太久。\n我怕它以为，我不回来了。")
+			show_panel("证据三 · 白纸显影", "致末席：最后一道，等你上桌。")
 			button("F  交给末席", func():
 				close_panel()
 				_set_phase(Phase.REVEAL), true), true)
@@ -1851,7 +1882,32 @@ func _heat_grabber_icon(diameter: int, fill: Color, rim: Color) -> ImageTexture:
 	return ImageTexture.create_from_image(image)
 
 func _show_truth() -> void:
-	_dialogue([["末席","他……一直在找我？"],["奶蛙","嗯。"],["末席","可是，我已经等不到他了。"]], func(): close_panel(); _set_phase(Phase.FINALE))
+	if not proof_matched: return
+	story_page.position = Vector3(0.8, TABLE_TOP + 0.05, -10.8)
+	story_page.material_override = StandardMaterial3D.new()
+	story_page.material_override.albedo_color = Color("fff9e8")
+	story_page.show()
+	_dialogue([
+		["奶蛙","你一直以为……\n他签下的是销毁令。"],
+		["末席","我亲耳听见了那支笔落下的声音。"],
+		["奶蛙","可他没有把你丢掉。"],
+		["奶蛙","他把你的箱子从报废清单里留下来了。\n他还安排了返程。"],
+		["末席","……"],
+		["奶蛙","你看。"],
+		["末席","这是……"],
+		["奶蛙","他给你留下的话。"],
+		["末席","他真的……还记得我？"],
+		["奶蛙","他答应过你。\n最后一道菜，要亲自端给你。"],
+		["末席","我等了那么久……"],
+		["末席","我还能等他吗？"],
+		["奶蛙","当然可以。\n只是，你不用一直等了。"]
+	], func():
+		close_panel()
+		_release_bowl()
+		story_page.hide()
+		_dim_lights(0)
+		_set_phase(Phase.FINALE)
+		show_notice("完成最后一道料理 · 无评分、无时限"))
 
 func _begin_farewell(id: String) -> void:
 	pending_ending = id
@@ -1867,18 +1923,36 @@ func _begin_farewell(id: String) -> void:
 
 
 func _serve_or_taste() -> void:
-	var gift := _take_random_gift()
-	_show_gift(gift)
-	RunState.save_progress()
-	_dialogue([
-		["奶蛙","给。包里翻出来的「%s」。" % String(gift.name)],
-		["末席","……给我的？"],
-		["奶蛙","嗯。先吃点东西吧。"],
-		["末席","我还能等他吗？"],
-		["奶蛙","当然可以。"],
-		["奶蛙","只是，你不用一直等了。"]
-	], _offer_taste)
+	if player.cooking: return
+	if seated: _leave_chair()
+	show_panel("最后的料理", "任选两样食材，用心完成最后一道料理。\n没有固定配方、评分或时间限制。")
+	var ingredients: Array = RunState.cooking_inventory.ingredient_ids().duplicate()
+	for id in PANTRY:
+		if not ingredients.has(id): ingredients.append(id)
+	var picks: Array[OptionButton] = []
+	for index in 2:
+		var picker := OptionButton.new()
+		for id in ingredients:
+			picker.add_item(FoodData.ingredient_name(id))
+		picker.select(mini(index, ingredients.size()-1))
+		actions.add_child(picker)
+		picks.append(picker)
+	button("开始料理", func():
+		var first_id := String(ingredients[picks[0].selected])
+		var second_id := String(ingredients[picks[1].selected])
+		var recipe := preload("res://scripts/cooking_session.gd").match_pair(first_id, second_id, 3)
+		var dish := String(recipe[1]) if not recipe.is_empty() else ""
+		close_panel()
+		travel_menu.start_final_meal(first_id, second_id, dish, _final_meal_finished)
+		show_notice("左键自由翻炒 · 右键完成料理"), true)
 
+func _final_meal_finished(dish: String, _first_id: String) -> void:
+	var gift := {"kind":"dish", "id":dish if not dish.is_empty() else "final_meal", "name":"最后的料理"}
+	_show_gift(gift)
+	show_panel("餐盘下的纸条", "末席，给我留个座吧。")
+	button("F  继续", func():
+		show_panel("最后的归途", "谢谢你，陪奶蛙走过这段旅程。")
+		button("F  继续", func(): _begin_farewell("upright"), true), true)
 
 ## 从奶蛙的背包里随机拿一样吃的（食材或料理），并从背包里扣掉这一份。
 ## 背包空着时，退回后厨常备的焦面包边 / 雪水。
@@ -1990,11 +2064,10 @@ func _offer_taste() -> void:
 
 func _taste() -> void:
 	final_resolved = true
-	# 拒绝交易路线只有「正直善良」一个结局（调查与否都并入此结局）。
+	# 拒绝交易路线只有「最后的归途」。
 	pending_ending = "upright"
 	_play_tasting()
 	close_panel()
-	_release_bowl()
 	_leave_chair()
 	_begin_farewell(pending_ending)
 
@@ -2020,14 +2093,15 @@ func _play_tasting() -> void:
 func _release_bowl() -> void:
 	VisualFX.burst(self,boss.global_position+Vector3.UP*1.1,Color("ffe3a0"),1.3)
 	boss.final_bowl_pose = true
-	boss.release_magic_body(reserved_chair.global_position + Vector3.UP * 0.7)
+	boss.release_magic_body(reserved_chair.global_position + Vector3.UP * 1.1)
 	if proof_matched and core_stable:
 		VisualFX.burst(self,player.global_position + Vector3.UP,Color("ffe3a0"),1.1)
 	Ch02State.set_flag("ch03.magic_left_in_core",not final_from_shutdown)
 	Ch02State.set_flag("ch03.magic_lost",final_from_shutdown)
 
 func _return_home() -> void:
-	_ending(pending_ending if final_resolved else "upright")
+	if final_resolved:
+		_ending(pending_ending)
 
 
 func _ending(id: String) -> void:
@@ -2039,6 +2113,7 @@ func _ending(id: String) -> void:
 	_set_phase(Phase.ENDED)
 	Ch02State.flags.erase(RESELECT_CHECKPOINT)
 	Ch02State.set_flag("journey.ending", selected_ending)
+	Ch02State.set_flag("ch03.accepted_transaction", selected_ending == "opening")
 	Ch02State.set_flag("ch03.life_supply_on",life_supply_on)
 	Ch02State.set_flag("ch03.core_stable",core_stable)
 	Ch02State.set_flag("ch03.extraction_on",extraction_on)
@@ -2117,6 +2192,7 @@ func _resume_final_choice(checkpoint: Dictionary) -> void:
 	repair_left = 0.0
 	repair_steps = 0
 	shutdown_turns = 0
+	for flame in seat_flames: flame.show()
 	story_stage = 0
 	proof_matched = false
 	evidence_step = 0
@@ -2211,7 +2287,7 @@ func _update_status() -> void:
 		Phase.REBUILD: status.text = "抢修 %d/3 · 剩余 %d 秒" % [repair_steps,ceili(repair_left)]
 		Phase.AFTERMATH: status.text = "战后证据 %d/3" % evidence_step
 		Phase.REVEAL: status.text = "回到末席身旁"
-		Phase.FINALE: status.text = "在末席身旁坐下，递上背包里的东西"
+		Phase.FINALE: status.text = "前往长桌，完成最后一道料理"
 		Phase.FAREWELL: status.text = "踏上归途"
 		Phase.ENDED: status.text = "终宴之后"
 	if is_instance_valid(objective_hud): objective_hud.refresh()
@@ -2662,7 +2738,9 @@ func _light_named_seats() -> void:
 
 func _extinguish_seat_lamps() -> void:
 	for i in seat_flames.size():
-		create_tween().tween_callback(seat_flames[i].hide).set_delay(i * 0.19)
+		var flame = seat_flames[i]
+		create_tween().tween_callback(func():
+			if lamp_blackout: flame.hide()).set_delay(i * 0.19)
 
 
 func _set_point_material(id: String,color: Color):
@@ -3442,14 +3520,20 @@ func _refuse_transaction() -> void:
 	final_from_shutdown = false
 	life_supply_on = true
 	core_stable = false
-	_dialogue([["奶蛙","我不要。我不能为了自己想要的东西，让这里的人失去家园。"],["末席","一个年轻人，又能证明什么？他当年也是这么相信你们的。"],["末席","那我就亲自夺取核心。"]], func():
-		show_panel("主核心记录", "残页配方有效，但没有完整的万能食谱。追寻黄金食谱的人被抽取魔力，用来维持末席与现实裂隙。保留生活线路，切断魔力抽取。")
-		button("F  隔离魔力循环线路", func():
-			core_stable = true
-			extraction_on = false
-			_refresh_core_lines()
-			close_panel()
-			_begin_story_battle(), true))
+	_dialogue([
+		["奶蛙","我不要。"],
+		["末席","什么？"],
+		["奶蛙","我只是想回家。\n但我不能为了自己想要的东西，让这里的人失去家园。"],
+		["末席","你倒是和他很像。"],
+		["奶蛙","他？"],
+		["末席","那个曾经也相信愿望的人。"],
+		["奶蛙","你究竟在说什么？"],
+		["末席","既然你不愿意交出核心……\n那就让我亲自看看，你的愿望究竟有多坚定。"]
+	], func():
+		extraction_on = false
+		_refresh_core_lines()
+		close_panel()
+		_begin_story_battle())
 
 func _begin_story_battle() -> void:
 	_get_up_or_close()

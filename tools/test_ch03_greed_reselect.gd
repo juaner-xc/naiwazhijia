@@ -76,9 +76,10 @@ func run() -> void:
 	check(hall.phase == hall.Phase.OFFER and hall.panel.visible and hall.new_story.read_seats.size() == 4, "Resume choice checkpoint without intro")
 	var buttons = hall.actions.get_children()
 	buttons[1].pressed.emit()
-	for i in 3:
+	for i in 8:
 		hall.actions.get_child(0).pressed.emit()
-	check(hall.panel_title.text == "主核心记录" and hall.life_supply_on and not hall.final_from_shutdown, "Reject branch remains usable")
+	hall._finish_cinematic()
+	check(hall.phase == hall.Phase.DEFENSE and hall.life_supply_on and not hall.final_from_shutdown, "Reject branch remains usable")
 	hall._ending("upright")
 	layer = hall.ending_presentation
 	layer._show_credits()

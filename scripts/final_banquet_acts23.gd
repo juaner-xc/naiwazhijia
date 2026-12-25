@@ -102,7 +102,6 @@ func _begin_act2() -> void:
 	crossed = true
 	cue="第二阶段 · 跳跃或闪避冲击波，反击末席"
 	host.show_notice("第二阶段 · 倾覆")
-	host.battle_subtitle("末席","他把魔法交给了你们！可你们还是在不断地丢弃别人！")
 
 func _teleport_player(at: Vector3) -> void:
 	host.player.global_position=at
@@ -257,7 +256,6 @@ func _begin_act3() -> void:
 	add_to_group("snow_pan_targets")
 	cue="第三阶段 · 百年长夜 | 攻击魔力核心"
 	host.show_notice("第三阶段 · 百年长夜")
-	host.battle_subtitle("末席","他明明说过，那天晚上会回来吃饭的……")
 
 func on_boss_hit(amount: float) -> void:
 	if not active or completed or ultimate_time >= 0: return

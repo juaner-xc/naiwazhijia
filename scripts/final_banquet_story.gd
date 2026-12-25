@@ -218,18 +218,8 @@ func finish_lab() -> void:
 			refresh_progress()), true)
 
 func gold() -> void:
-	# The press is inside a cramped room. The host speaks from the hall rather
-	# than teleporting into the player's interaction/camera volume.
 	hall.show_panel("黄金拓印台", "拓片的缺口与黄金残页完全吻合。所有黄金残页都来自这里。\n\n大厅深处传来末席的声音。")
 	hall.button("F  继续", func():
-		hall._dialogue([
-			["奶蛙","所以，这些残页都是从这里流出去的？"],
-			["末席","没错。"],
-			["奶蛙","那么，完整的黄金食谱真的存在？"],
-			["末席","当然。你已经走到了这里，难道还要怀疑吗？"],
-			["奶蛙","那最后一页在哪里？"],
-			["末席","在我手里。不过，想得到它，你还需要答应我一件事。跟我来吧。"]
-		], func():
-			stage = 4
-			hall.close_panel()
-			hall._set_phase(hall.Phase.OFFER), 0, true), true)
+		stage = 4
+		hall.close_panel()
+		hall._set_phase(hall.Phase.OFFER), true)

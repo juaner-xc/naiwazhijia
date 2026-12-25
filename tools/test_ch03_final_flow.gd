@@ -11,7 +11,7 @@ func check(ok: bool, label: String) -> void:
 	if not ok: failures += 1
 
 func press(index := 0) -> void:
-	var buttons: Array = hall.actions.get_children().filter(func(n): return n is Button and not n.disabled)
+	var buttons: Array = hall.actions.get_children().filter(func(n): return n is Button and not n is OptionButton and not n.disabled)
 	if index < buttons.size(): buttons[index].pressed.emit()
 	await process_frame
 
@@ -90,8 +90,7 @@ func run() -> void:
 	hall.interact("pages")
 	check(hall.boss.global_position == old_host, "press does not teleport host onto player")
 	await press()
-	check(hall.boss.global_position == old_host and is_equal_approx(hall.camera.yaw,old_yaw), "press dialogue keeps host and camera in place")
-	for i in 6: await press()
+	check(is_equal_approx(hall.camera.yaw,old_yaw), "press keeps player camera in place")
 	check(hall.phase == hall.Phase.OFFER and hall.points.core.visible,"gold press unlocks core")
 	var waiting_position: Vector3 = hall.boss.global_position
 	check(waiting_position.distance_to(hall.player.global_position) > 15.0, "host waits far away at core")
@@ -100,13 +99,16 @@ func run() -> void:
 	hall.player.reset_physics_interpolation()
 	hall.interact("core")
 	check(hall.boss.global_position == waiting_position, "core interaction never teleports host")
+	for i in 7: await press()
+	hall._finish_cinematic()
 	for i in 4: await press()
 	await press(0)
-	await press()
-	await press()
+	for i in 3: await press()
 	check(hall.phase == hall.Phase.SHUTDOWN,"accept route requires manual shutdown")
 	hall.interact("core")
-	for i in 4: await press()
+	for i in 2: await press()
+	hall._finish_cinematic()
+	for i in 9: await press()
 	check(hall.phase == hall.Phase.ENDED and hall.selected_ending == "opening" and not hall.life_supply_on,"accept trade skips repair and reaches greed ending")
 	var greed_ending = hall.ending_presentation
 	check(is_instance_valid(greed_ending) and greed_ending.ending_id == "opening","greed ending credits start")
@@ -118,9 +120,8 @@ func run() -> void:
 	hall.selected_ending = ""
 	hall._resume_final_choice({})
 	await press(1)
-	for i in 3: await press()
-	await press()
-	check(hall.core_stable and not hall.extraction_on and hall.life_supply_on,"refusal keeps life line and isolates extraction")
+	for i in 8: await press()
+	check(not hall.core_stable and not hall.extraction_on and hall.life_supply_on,"refusal keeps life line and isolates extraction")
 	hall._finish_cinematic()
 	await process_frame
 	check(hall.phase == hall.Phase.DEFENSE,"refusal goes to boss")
@@ -128,15 +129,18 @@ func run() -> void:
 	await process_frame
 	await process_frame
 	check(hall.pressure_stage == 1 and is_instance_valid(hall.later_acts),"boss phase 2")
+	for i in 5: await press()
 	hall._on_boss_hit(200.0)
 	await process_frame
 	await process_frame
 	check(hall.pressure_stage == 2 and is_instance_valid(hall.later_acts),"boss phase 3")
+	for i in 4: await press()
 	hall._on_boss_hit(200.0)
 	hall.later_acts._tick_act3(3.0)
 	await process_frame
 	await process_frame
-	check(hall.phase == hall.Phase.AFTERMATH and hall.points.memory_box.visible and hall.points.door.visible,"postbattle evidence or leave")
+	check(hall.phase == hall.Phase.AFTERMATH and hall.points.memory_box.visible and not hall.points.door.visible,"postbattle evidence required")
+	for i in 3: await press()
 	hall.interact("memory_box")
 	await press()
 	await press()
@@ -152,10 +156,14 @@ func run() -> void:
 	await press()
 	check(hall.phase == hall.Phase.REVEAL and hall.proof_matched,"three evidence records")
 	hall.interact("final_boss")
-	for i in 3: await press()
+	for i in 13: await press()
 	check(hall.phase == hall.Phase.FINALE,"truth leads to the last seat")
 	hall.interact("last_seat")
-	for i in 6: await press()
+	await press()
+	hall.travel_menu._stir()
+	hall.travel_menu._serve()
+	await press()
+	await press()
 	check(hall.final_resolved and hall.pending_ending == "upright","refusal complete ending")
 	print("CH03 FINAL FLOW failures=",failures)
 	quit(failures)

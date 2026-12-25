@@ -10,9 +10,9 @@ static func stage(hall) -> Dictionary:
 		hall.Phase.SHUTDOWN: return _task("shutdown","最后的交易","主核心",["按 F 关闭生活供能线路"])
 		hall.Phase.REBUILD: return _task("repair","抢修主核心","主核心",["按 F 抢修 %d/3 · 剩余 %d 秒" % [hall.repair_steps,ceili(hall.repair_left)]])
 		hall.Phase.DEFENSE: return _task("battle_%d" % hall.pressure_stage,["审判","倾覆","百年长夜"][hall.pressure_stage],"末席",[hall._defense_prompt()])
-		hall.Phase.AFTERMATH: return _task("evidence_%d" % hall.evidence_step,"那个没有回来的人","W-C073", [["调查销毁令","修复旧运输线路","调节锅气，修复最后手稿"][mini(hall.evidence_step,2)],"G · 指引"])
+		hall.Phase.AFTERMATH: return _task("evidence_%d" % hall.evidence_step,"那个没有回来的人","W-C073", [["核对 W-C073 箱号","查看销毁令改道记录","调节锅气，让白纸显影"][mini(hall.evidence_step,2)],"G · 指引"])
 		hall.Phase.REVEAL: return _task("reveal","那个没有回来的人","长桌尽头",["将最后记录交给末席"])
-		hall.Phase.FINALE: return _task("serve","完成终宴","长桌尽头",["在末席身旁坐下，把背包里的东西递给他"])
+		hall.Phase.FINALE: return _task("serve","完成终宴","长桌尽头",["前往长桌，自由完成最后一道料理"])
 	return {}
 
 static func _task(id: String,title: String,where: String,lines: Array) -> Dictionary:
